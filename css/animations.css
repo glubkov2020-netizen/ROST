@@ -1,6 +1,6 @@
 @keyframes pulseDot {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(242,140,40,0.6); }
-    50% { box-shadow: 0 0 0 8px rgba(242,140,40,0); }
+    0%, 100% { box-shadow: 0 0 0 0 rgba(242, 140, 40, 0.6); }
+    50% { box-shadow: 0 0 0 8px rgba(242, 140, 40, 0); }
 }
 @keyframes floatSlow {
     0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
@@ -19,10 +19,12 @@
     opacity: 0;
     transform: translate3d(0, 20px, 0);
     transition: opacity 0.7s var(--ease-out), transform 0.7s var(--ease-out);
+    will-change: opacity, transform;
 }
 .reveal.is-visible {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+    will-change: auto;
 }
 .reveal--delay-1 { transition-delay: 0.06s; }
 .reveal--delay-2 { transition-delay: 0.12s; }
@@ -52,13 +54,13 @@
     .reveal { opacity: 1; transform: none; }
 }
 
-/* На мобилках и тач-устройствах анимации отключены — это критично для производительности */
 @media (max-width: 768px), (hover: none) {
     .reveal,
     .reveal.is-visible {
         opacity: 1 !important;
         transform: none !important;
         transition: none !important;
+        will-change: auto !important;
     }
     .hero__content > *,
     .hero__visual,
