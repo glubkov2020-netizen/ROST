@@ -1,29 +1,39 @@
 (function () {
-    const root = document.createElement('div');
-    root.className = 'toast-stack';
-    document.addEventListener('DOMContentLoaded', () => document.body.appendChild(root));
+    const ensureContainer = () => {
+        let c = document.getElementById('toastContainer');
+        if (c) return c;
+        c = document.createElement('div');
+        c.id = 'toastContainer';
+        c.className = 'toast-container';
+        document.body.appendChild(c);
+        return c;
+    };
 
-    const show = (msg, type = 'success') => {
+    const show = (msg, opts = {}) => {
+        const c = ensureContainer();
         const el = document.createElement('div');
-        el.className = `toast toast--${type}`;
-        el.innerHTML = `<span class="toast__icon">${type === 'success' ? '✓' : type === 'error' ? '!' : 'i'}</span><span class="toast__text">${msg}</span>`;
-        root.appendChild(el);
+        el.className = 'toast toast--' + (opts.type || 'info');
+        el.textContent = msg;
+        c.appendChild(el);
         requestAnimationFrame(() => el.classList.add('is-visible'));
         setTimeout(() => {
             el.classList.remove('is-visible');
-            setTimeout(() => el.remove(), 350);
-        }, 2400);
+            setTimeout(() => el.remove(), 300);
+        }, opts.duration || 2600);
+    };
+
+    // Патчим save: единый тост здесь
+    const patchSave = () => {
+        if (!window.ObrazStore || window.ObrazStore.__toastPatched) return;
+        const orig = window.ObrazStore.save;
+        window.ObrazStore.save = function (data) {
+            const ok = orig.call(window.ObrazStore, data);
+            if (ok) show('Изменения сохранены');
+            return ok;
+        };
+        window.ObrazStore.__toastPatched = true;
     };
 
     window.ObrazToast = { show };
-
-    document.addEventListener('DOMContentLoaded', () => {
-        if (!window.ObrazStore) return;
-        // Слушаем события изменения данных и показываем тост,
-        // но не перезаписываем методы сохранения — так чище и надёжнее.
-        window.addEventListener('obraz:data-changed', () => {
-            if (window.__obrazSuppressToast) return;
-            show('Изменения сохранены');
-        });
-    });
+    document.addEventListener('DOMContentLoaded', patchSave);
 })();

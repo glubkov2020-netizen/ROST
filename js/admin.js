@@ -3,620 +3,812 @@
     const PASS = 'obraz2025';
     const SESSION_KEY = 'obraz_admin_session';
 
+    // Хелперы путей
+    const getByPath = (obj, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
+    const setByPath = (obj, path, val) => {
+        const keys = path.split('.');
+        const last = keys.pop();
+        const target = keys.reduce((o, k) => {
+            if (o[k] === undefined || o[k] === null) o[k] = {};
+            return o[k];
+        }, obj);
+        target[last] = val;
+    };
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
     const ui = `
         <button class="admin-trigger" id="adminTrigger" aria-label="Служебный вход">⚙</button>
+
         <div class="modal" id="loginModal" aria-hidden="true">
             <div class="modal__panel" role="dialog" aria-modal="true">
                 <button class="modal__close" data-close="loginModal" aria-label="Закрыть">×</button>
                 <p class="modal__eyebrow">Служебный вход</p>
                 <h2 class="modal__title">Вход в админ-панель</h2>
                 <form class="modal__form" id="loginForm">
-                    <label class="form__label">Логин<input type="text" name="login" class="form__input" autocomplete="username" required></label>
-                    <label class="form__label">Пароль<input type="password" name="password" class="form__input" autocomplete="current-password" required></label>
+                    <label class="form__label">Логин<input type="text" name="login" class="form__input" required value="admin"></label>
+                    <label class="form__label">Пароль<input type="password" name="password" class="form__input" required value="obraz2025"></label>
                     <p class="modal__error" id="loginError">Неверный логин или пароль</p>
                     <button type="submit" class="btn btn--primary btn--full">Войти</button>
-                    <p class="modal__hint">Демо-доступ: admin / obraz2025</p>
                 </form>
             </div>
         </div>
-        <div class="modal" id="adminModal" aria-hidden="true">
-            <div class="modal__panel modal__panel--wide" role="dialog" aria-modal="true">
-                <button class="modal__close" data-close="adminModal" aria-label="Закрыть">×</button>
-                <p class="modal__eyebrow">Админ-панель</p>
-                <h2 class="modal__title">Управление сайтом</h2>
-                <div class="admin-shell">
-                    <div class="admin-shell__head">
-                        <div class="admin-shell__tabs" id="adminTabs">
-                            <button class="admin-tab is-active" data-pane="hero">Главный экран</button>
-                            <button class="admin-tab" data-pane="about">О себе</button>
-                            <button class="admin-tab" data-pane="directions">Направления</button>
-                            <button class="admin-tab" data-pane="services">Услуги</button>
-                            <button class="admin-tab" data-pane="process">Процесс</button>
-                            <button class="admin-tab" data-pane="faq">FAQ</button>
-                            <button class="admin-tab" data-pane="journal">Журнал</button>
-                            <button class="admin-tab" data-pane="reviews">Отзывы</button>
-                            <button class="admin-tab" data-pane="contact">Контакты</button>
-                            <button class="admin-tab" data-pane="stats">Статистика</button>
-                            <button class="admin-tab" data-pane="files">Файл данных</button>
-                        </div>
-                        <button class="btn btn--ghost" id="adminLogout" style="padding:8px 14px;font-size:13px;">Выйти</button>
-                    </div>
 
-                    <div class="admin-pane is-active" data-pane="hero">
-                        <div class="admin-form-grid">
-                            <label class="form__label full">Плашка<input type="text" id="hero-eyebrow" class="form__input"></label>
-                            <label class="form__label full">Заголовок (можно &lt;br&gt;)<textarea id="hero-title" class="form__input" rows="2"></textarea></label>
-                            <label class="form__label full">Подзаголовок<textarea id="hero-text" class="form__input" rows="3"></textarea></label>
-                            <label class="form__label">Кнопка 1<input type="text" id="hero-primary" class="form__input"></label>
-                            <label class="form__label">Кнопка 2<input type="text" id="hero-secondary" class="form__input"></label>
-                            <label class="form__label full">Бейджи (через запятую)<input type="text" id="hero-badges" class="form__input"></label>
-                            <label class="form__label full">Фото (путь)<input type="text" id="hero-photo" class="form__input" placeholder="assets/images/aaa.jpg"></label>
-                            <label class="form__label">Метка на карточке<input type="text" id="hero-card-label" class="form__input"></label>
-                            <label class="form__label">Заголовок карточки<input type="text" id="hero-card-title" class="form__input"></label>
-                            <label class="form__label full">Текст карточки<textarea id="hero-card-text" class="form__input" rows="2"></textarea></label>
-                            <div class="full" style="display:flex;justify-content:flex-end;">
-                                <button type="button" class="btn btn--primary" data-save="hero">Сохранить главный экран</button>
-                            </div>
+        <div class="modal admin-split-modal" id="adminModal" aria-hidden="true">
+            <div class="admin-split" role="dialog" aria-modal="true">
+                <div class="admin-editor">
+                    <div class="admin-editor__head">
+                        <div class="admin-editor__title">
+                            <span id="adminStatusBadge" class="admin-status-badge" style="display:none;">● Не сохранено</span>
+                            Редактор контента
+                        </div>
+                        <div class="admin-editor__actions">
+                            <button class="btn btn--ghost" id="adminSectionReset" style="padding:6px 10px;font-size:12px;margin-right:4px;">Сбросить секцию</button>
+                            <button class="btn btn--ghost" id="adminLogout" style="padding:6px 12px;font-size:12px;">Выйти</button>
                         </div>
                     </div>
-
-                    <div class="admin-pane" data-pane="about">
-                        <div class="admin-form-grid">
-                            <label class="form__label">Плашка<input type="text" id="about-eyebrow" class="form__input"></label>
-                            <label class="form__label">Заголовок<input type="text" id="about-title" class="form__input"></label>
-                            <label class="form__label full">Абзацы (каждый с новой строки)<textarea id="about-paragraphs" class="form__input" rows="4"></textarea></label>
-                            <label class="form__label full">Статистика (num | label, каждая с новой строки)<textarea id="about-stats" class="form__input" rows="3"></textarea></label>
-                            <div class="full" style="display:flex;justify-content:flex-end;">
-                                <button type="button" class="btn btn--primary" data-save="about">Сохранить блок «О себе»</button>
-                            </div>
+                    <div class="admin-editor__body" id="adminFormContainer"></div>
+                </div>
+                <div class="admin-preview">
+                    <div class="admin-preview__head">
+                        <select id="adminPageSelect" class="form__input" style="width:auto; padding:6px 12px; font-size:13px; font-weight:600;">
+                            <option value="index">Главная</option>
+                            <option value="about">О себе</option>
+                            <option value="journal">Журнал</option>
+                            <option value="reviews">Отзывы</option>
+                            <option value="documents">Документы</option>
+                        </select>
+                        <div class="admin-preview__actions">
+                            <button class="btn btn--ghost admin-tool-btn" id="adminPreviewToggle">Превью</button>
+                            <button class="btn btn--ghost admin-tool-btn" id="adminOpenPage" title="Открыть страницу сайта в новой вкладке">Открыть сайт ↗</button>
+                            <button class="btn btn--ghost admin-tool-btn" id="adminExportBtn">Экспорт</button>
+                            <label class="btn btn--ghost admin-tool-btn" style="cursor:pointer; margin:0;">
+                                Импорт
+                                <input type="file" id="adminImportInput" accept=".json" style="display:none;">
+                            </label>
+                            <button class="btn btn--ghost admin-tool-btn" id="adminResetBtn">Сброс</button>
+                            <button class="btn btn--primary admin-tool-btn admin-tool-btn--save" id="adminSaveBtn" title="Ctrl/⌘ + S">Сохранить всё</button>
                         </div>
                     </div>
-
-                    <div class="admin-pane" data-pane="directions">
-                        <div class="admin-form-grid">
-                            <label class="form__label">Плашка<input type="text" id="dir-eyebrow" class="form__input"></label>
-                            <label class="form__label">Заголовок<input type="text" id="dir-title" class="form__input"></label>
-                            <label class="form__label full">Подзаголовок<textarea id="dir-sub" class="form__input" rows="2"></textarea></label>
-                        </div>
-                        <div class="admin-list" id="dirList"></div>
-                        <div class="admin-form-grid">
-                            <input type="hidden" id="dir-edit-index" value="">
-                            <label class="form__label">Заголовок карточки<input type="text" id="dir-item-title" class="form__input"></label>
-                            <label class="form__label">Результат<input type="text" id="dir-item-result" class="form__input"></label>
-                            <label class="form__label full">Текст<textarea id="dir-item-text" class="form__input" rows="2"></textarea></label>
-                            <div class="full" style="display:flex;gap:10px;justify-content:flex-end;">
-                                <button type="button" class="btn btn--ghost" data-reset="dir">Сброс</button>
-                                <button type="button" class="btn btn--primary" data-add="dir">Добавить карточку</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="admin-pane" data-pane="services">
-                        <div class="admin-form-grid">
-                            <label class="form__label">Плашка<input type="text" id="svc-eyebrow" class="form__input"></label>
-                            <label class="form__label">Заголовок<input type="text" id="svc-title" class="form__input"></label>
-                        </div>
-                        <div class="admin-list" id="svcList"></div>
-                        <div class="admin-form-grid">
-                            <input type="hidden" id="svc-edit-index" value="">
-                            <label class="form__label">Тег<input type="text" id="svc-item-tag" class="form__input"></label>
-                            <label class="form__label">Заголовок<input type="text" id="svc-item-title" class="form__input"></label>
-                            <label class="form__label full">Текст<textarea id="svc-item-text" class="form__input" rows="2"></textarea></label>
-                            <div class="full" style="display:flex;gap:10px;justify-content:flex-end;">
-                                <button type="button" class="btn btn--ghost" data-reset="svc">Сброс</button>
-                                <button type="button" class="btn btn--primary" data-add="svc">Добавить услугу</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="admin-pane" data-pane="process">
-                        <div class="admin-form-grid">
-                            <label class="form__label">Плашка<input type="text" id="proc-eyebrow" class="form__input"></label>
-                            <label class="form__label">Заголовок<input type="text" id="proc-title" class="form__input"></label>
-                            <label class="form__label full">Подзаголовок<textarea id="proc-sub" class="form__input" rows="2"></textarea></label>
-                        </div>
-                        <div class="admin-list" id="procList"></div>
-                        <div class="admin-form-grid">
-                            <input type="hidden" id="proc-edit-index" value="">
-                            <label class="form__label">Номер<input type="text" id="proc-item-num" class="form__input" placeholder="01"></label>
-                            <label class="form__label">Заголовок<input type="text" id="proc-item-title" class="form__input"></label>
-                            <label class="form__label full">Текст<textarea id="proc-item-text" class="form__input" rows="2"></textarea></label>
-                            <div class="full" style="display:flex;gap:10px;justify-content:flex-end;">
-                                <button type="button" class="btn btn--ghost" data-reset="proc">Сброс</button>
-                                <button type="button" class="btn btn--primary" data-add="proc">Добавить шаг</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="admin-pane" data-pane="faq">
-                        <div class="admin-form-grid">
-                            <label class="form__label">Плашка<input type="text" id="faq-eyebrow" class="form__input"></label>
-                            <label class="form__label">Заголовок<input type="text" id="faq-title" class="form__input"></label>
-                        </div>
-                        <div class="admin-list" id="faqList"></div>
-                        <div class="admin-form-grid">
-                            <input type="hidden" id="faq-edit-index" value="">
-                            <label class="form__label full">Вопрос<input type="text" id="faq-item-q" class="form__input"></label>
-                            <label class="form__label full">Ответ<textarea id="faq-item-a" class="form__input" rows="3"></textarea></label>
-                            <div class="full" style="display:flex;gap:10px;justify-content:flex-end;">
-                                <button type="button" class="btn btn--ghost" data-reset="faq">Сброс</button>
-                                <button type="button" class="btn btn--primary" data-add="faq">Добавить вопрос</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="admin-pane" data-pane="journal">
-                        <div class="admin-list" id="jrnList"></div>
-                        <div class="admin-form-grid">
-                            <input type="hidden" id="jrn-edit-index" value="">
-                            <label class="form__label">Дата<input type="text" id="jrn-item-date" class="form__input"></label>
-                            <label class="form__label">Заголовок<input type="text" id="jrn-item-title" class="form__input"></label>
-                            <label class="form__label full">Краткое описание<textarea id="jrn-item-excerpt" class="form__input" rows="2"></textarea></label>
-                            <label class="form__label full">Полный текст (абзацы через пустую строку)<textarea id="jrn-item-body" class="form__input" rows="6"></textarea></label>
-                            <div class="full" style="display:flex;gap:10px;justify-content:flex-end;">
-                                <button type="button" class="btn btn--ghost" data-reset="jrn">Сброс</button>
-                                <button type="button" class="btn btn--primary" data-add="jrn">Добавить материал</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="admin-pane" data-pane="reviews">
-                        <div class="admin-list" id="revList"></div>
-                        <div class="admin-form-grid">
-                            <input type="hidden" id="rev-edit-index" value="">
-                            <label class="form__label">Имя<input type="text" id="rev-item-name" class="form__input"></label>
-                            <label class="form__label">Кто<input type="text" id="rev-item-role" class="form__input"></label>
-                            <label class="form__label">Оценка (1–5)<input type="number" min="1" max="5" id="rev-item-rating" class="form__input"></label>
-                            <label class="form__label full">Текст<textarea id="rev-item-text" class="form__input" rows="3"></textarea></label>
-                            <div class="full" style="display:flex;gap:10px;justify-content:flex-end;">
-                                <button type="button" class="btn btn--ghost" data-reset="rev">Сброс</button>
-                                <button type="button" class="btn btn--primary" data-add="rev">Добавить отзыв</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="admin-pane" data-pane="contact">
-                        <div class="admin-form-grid">
-                            <label class="form__label">Плашка<input type="text" id="ct-eyebrow" class="form__input"></label>
-                            <label class="form__label">Заголовок<input type="text" id="ct-title" class="form__input"></label>
-                            <label class="form__label full">Текст<textarea id="ct-text" class="form__input" rows="2"></textarea></label>
-                            <label class="form__label">E-mail<input type="text" id="ct-email" class="form__input"></label>
-                            <label class="form__label">Telegram (URL)<input type="text" id="ct-telegram" class="form__input"></label>
-                            <label class="form__label full">WhatsApp (URL)<input type="text" id="ct-whatsapp" class="form__input"></label>
-                            <div class="full" style="display:flex;justify-content:flex-end;">
-                                <button type="button" class="btn btn--primary" data-save="contact">Сохранить контакты</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="admin-pane" data-pane="stats">
-                        <div class="admin-form-grid">
-                            <label class="form__label full">Код GoatCounter (поддомен без .goatcounter.com)<input type="text" id="stats-code" class="form__input" placeholder="например: obraz"></label>
-                            <div class="full" style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
-                                <a href="https://www.goatcounter.com/signup" target="_blank" rel="noopener" class="btn btn--ghost">Регистрация GoatCounter</a>
-                                <button type="button" class="btn btn--primary" id="statsSave">Подключить</button>
-                            </div>
-                        </div>
-                        <div id="statsBlock" style="margin-top:20px;"></div>
-                    </div>
-
-                    <div class="admin-pane" data-pane="files">
-                        <p style="font-size:14px;color:var(--color-muted);margin-bottom:16px;">Данные хранятся в вашем браузере. Чтобы перенести правки на другое устройство — скачайте файл и загрузите его там.</p>
-                        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                            <button type="button" class="btn btn--primary" id="dataExport">Скачать data.json</button>
-                            <label class="btn btn--ghost" style="cursor:pointer;">Загрузить data.json<input type="file" id="dataImport" accept="application/json" hidden></label>
-                            <button type="button" class="btn btn--ghost" id="dataReset" style="color:var(--color-danger);">Сбросить к демо-данным</button>
-                        </div>
-                    </div>
+                    <div class="admin-preview__body" id="adminPreviewContainer"></div>
                 </div>
             </div>
         </div>
     `;
 
-    const $ = (id) => document.getElementById(id);
-    const open = (id) => { const m = $(id); if (m) { m.classList.add('is-open'); m.setAttribute('aria-hidden', 'false'); } };
-    const close = (id) => { const m = $(id); if (m) { m.classList.remove('is-open'); m.setAttribute('aria-hidden', 'true'); } };
+    document.body.insertAdjacentHTML('beforeend', ui);
 
-    const toast = (msg, type = 'success') => {
-        if (window.ObrazToast) window.ObrazToast.show(msg, type);
+    let currentPage = 'index';
+    let currentSection = 'hero';
+    let adminData = null;
+    let hasChanges = false;
+    let previewTimer = null;
+
+    const loginModal = document.getElementById('loginModal');
+    const adminModal = document.getElementById('adminModal');
+    const loginForm = document.getElementById('loginForm');
+    const loginError = document.getElementById('loginError');
+    const formContainer = document.getElementById('adminFormContainer');
+    const previewContainer = document.getElementById('adminPreviewContainer');
+    const pageSelect = document.getElementById('adminPageSelect');
+    const statusBadge = document.getElementById('adminStatusBadge');
+
+    const isMobileAdmin = () => window.matchMedia('(max-width: 900px)').matches;
+
+    const checkSession = () => {
+        if (localStorage.getItem(SESSION_KEY) === 'true') openAdmin();
     };
 
-    const fillForms = (d) => {
-        $('hero-eyebrow').value = d.hero.eyebrow;
-        $('hero-title').value = d.hero.title;
-        $('hero-text').value = d.hero.text;
-        $('hero-primary').value = d.hero.primaryBtn;
-        $('hero-secondary').value = d.hero.secondaryBtn;
-        $('hero-badges').value = d.hero.badges.join(', ');
-        $('hero-photo').value = d.hero.photo;
-        $('hero-card-label').value = d.hero.cardLabel;
-        $('hero-card-title').value = d.hero.cardTitle;
-        $('hero-card-text').value = d.hero.cardText;
+    const boot = () => {
+        if (!window.ObrazStore) { setTimeout(boot, 50); return; }
+        adminData = JSON.parse(JSON.stringify(window.ObrazStore.load()));
 
-        $('about-eyebrow').value = d.about.eyebrow;
-        $('about-title').value = d.about.title;
-        $('about-paragraphs').value = d.about.paragraphs.join('\n');
-        $('about-stats').value = d.about.stats.map(s => `${s.num} | ${s.label}`).join('\n');
-
-        $('dir-eyebrow').value = d.directions.eyebrow;
-        $('dir-title').value = d.directions.title;
-        $('dir-sub').value = d.directions.sub;
-
-        $('svc-eyebrow').value = d.services.eyebrow;
-        $('svc-title').value = d.services.title;
-
-        $('proc-eyebrow').value = d.process.eyebrow;
-        $('proc-title').value = d.process.title;
-        $('proc-sub').value = d.process.sub;
-
-        $('faq-eyebrow').value = d.faq.eyebrow;
-        $('faq-title').value = d.faq.title;
-
-        $('ct-eyebrow').value = d.contact.eyebrow;
-        $('ct-title').value = d.contact.title;
-        $('ct-text').value = d.contact.text;
-        $('ct-email').value = d.site.email;
-        $('ct-telegram').value = d.site.telegram;
-        $('ct-whatsapp').value = d.site.whatsapp;
-    };
-
-    const renderLists = (d) => {
-        $('dirList').innerHTML = d.directions.items.map((it, i) => `
-            <div class="admin-row">
-                <div><div class="admin-row__title">${it.title}</div><div class="admin-row__meta">${it.result}</div></div>
-                <div class="admin-row__actions">
-                    <button class="admin-row__btn" data-edit-dir="${i}">Изменить</button>
-                    <button class="admin-row__btn admin-row__btn--danger" data-del-dir="${i}">Удалить</button>
-                </div>
-            </div>`).join('');
-
-        $('svcList').innerHTML = d.services.items.map((it, i) => `
-            <div class="admin-row">
-                <div><div class="admin-row__title">${it.title}</div><div class="admin-row__meta">${it.tag}</div></div>
-                <div class="admin-row__actions">
-                    <button class="admin-row__btn" data-edit-svc="${i}">Изменить</button>
-                    <button class="admin-row__btn admin-row__btn--danger" data-del-svc="${i}">Удалить</button>
-                </div>
-            </div>`).join('');
-
-        $('procList').innerHTML = d.process.steps.map((it, i) => `
-            <div class="admin-row">
-                <div><div class="admin-row__title">${it.num}. ${it.title}</div><div class="admin-row__meta">${it.text}</div></div>
-                <div class="admin-row__actions">
-                    <button class="admin-row__btn" data-edit-proc="${i}">Изменить</button>
-                    <button class="admin-row__btn admin-row__btn--danger" data-del-proc="${i}">Удалить</button>
-                </div>
-            </div>`).join('');
-
-        $('faqList').innerHTML = d.faq.items.map((it, i) => `
-            <div class="admin-row">
-                <div><div class="admin-row__title">${it.q}</div></div>
-                <div class="admin-row__actions">
-                    <button class="admin-row__btn" data-edit-faq="${i}">Изменить</button>
-                    <button class="admin-row__btn admin-row__btn--danger" data-del-faq="${i}">Удалить</button>
-                </div>
-            </div>`).join('');
-
-        $('jrnList').innerHTML = d.journalPage.items.map((it, i) => `
-            <div class="admin-row">
-                <div><div class="admin-row__title">${it.title}</div><div class="admin-row__meta">${it.date}</div></div>
-                <div class="admin-row__actions">
-                    <button class="admin-row__btn" data-edit-jrn="${i}">Изменить</button>
-                    <button class="admin-row__btn admin-row__btn--danger" data-del-jrn="${i}">Удалить</button>
-                </div>
-            </div>`).join('');
-
-        $('revList').innerHTML = d.reviewsPage.items.map((it, i) => `
-            <div class="admin-row">
-                <div><div class="admin-row__title">${it.name} — ${'★'.repeat(it.rating)}</div><div class="admin-row__meta">${it.role} · ${it.status === 'published' ? 'опубликован' : 'на модерации'}</div></div>
-                <div class="admin-row__actions">
-                    <button class="admin-row__btn" data-toggle-rev="${i}">${it.status === 'published' ? 'Снять' : 'Опубликовать'}</button>
-                    <button class="admin-row__btn" data-edit-rev="${i}">Изменить</button>
-                    <button class="admin-row__btn admin-row__btn--danger" data-del-rev="${i}">Удалить</button>
-                </div>
-            </div>`).join('');
-    };
-
-    let refreshRaf = null;
-    let lastSnapshot = '';
-    const refreshAll = () => {
-        if (refreshRaf) cancelAnimationFrame(refreshRaf);
-        refreshRaf = requestAnimationFrame(() => {
-            refreshRaf = null;
-            const d = window.ObrazStore.load();
-            const snapshot = JSON.stringify(d);
-            if (snapshot === lastSnapshot) return;
-            lastSnapshot = snapshot;
-            fillForms(d);
-            renderLists(d);
-        });
-    };
-
-    const save = (mutator) => {
-        const d = window.ObrazStore.load();
-        mutator(d);
-        lastSnapshot = '';
-        window.ObrazStore.save(d);
-    };
-
-    const wire = () => {
-        $('adminTrigger').addEventListener('click', () => {
-            if (sessionStorage.getItem(SESSION_KEY) === '1') { refreshAll(); open('adminModal'); }
-            else open('loginModal');
-        });
-        document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => close(b.dataset.close)));
-        document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', (e) => { if (e.target === m) close(m.id); }));
-
-        $('loginForm').addEventListener('submit', (e) => {
+        loginForm.addEventListener('submit', (e) => {
             e.preventDefault();
-            const fd = new FormData(e.target);
-            const login = (fd.get('login') || '').toString().trim();
-            const password = (fd.get('password') || '').toString();
-            const err = $('loginError');
-            if (login === USER && password === PASS) {
-                sessionStorage.setItem(SESSION_KEY, '1');
-                err.classList.remove('is-visible');
-                e.target.reset();
-                close('loginModal');
-                refreshAll();
-                open('adminModal');
+            const fd = new FormData(loginForm);
+            if (fd.get('login') === USER && fd.get('password') === PASS) {
+                localStorage.setItem(SESSION_KEY, 'true');
+                loginModal.classList.remove('is-open');
+                openAdmin();
             } else {
-                err.classList.add('is-visible');
+                loginError.classList.add('is-visible');
             }
         });
 
-        $('adminLogout').addEventListener('click', () => {
-            sessionStorage.removeItem(SESSION_KEY);
-            close('adminModal');
-            lastSnapshot = '';
+        document.getElementById('adminLogout').addEventListener('click', () => {
+            if (hasChanges && !confirm('У вас есть несохранённые изменения. Выйти?')) return;
+            localStorage.removeItem(SESSION_KEY);
+            adminModal.classList.remove('is-open');
+            document.body.style.overflow = '';
         });
 
-        document.querySelectorAll('.admin-tab').forEach(tab => {
-            tab.addEventListener('click', () => {
-                if (tab.classList.contains('is-active')) return;
-                document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('is-active'));
-                document.querySelectorAll('.admin-pane').forEach(p => p.classList.remove('is-active'));
-                tab.classList.add('is-active');
-                const pane = document.querySelector(`.admin-pane[data-pane="${tab.dataset.pane}"]`);
-                if (pane) pane.classList.add('is-active');
-                if (pane) pane.scrollTop = 0;
-                tab.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-            });
+        document.getElementById('adminTrigger').addEventListener('click', () => {
+            if (localStorage.getItem(SESSION_KEY) === 'true') openAdmin();
+            else loginModal.classList.add('is-open');
         });
 
-        document.querySelectorAll('[data-save="hero"]').forEach(b => b.addEventListener('click', () => save(d => {
-            d.hero.eyebrow = $('hero-eyebrow').value;
-            d.hero.title = $('hero-title').value;
-            d.hero.text = $('hero-text').value;
-            d.hero.primaryBtn = $('hero-primary').value;
-            d.hero.secondaryBtn = $('hero-secondary').value;
-            d.hero.badges = $('hero-badges').value.split(',').map(s => s.trim()).filter(Boolean);
-            d.hero.photo = $('hero-photo').value || 'assets/images/aaa.jpg';
-            d.hero.cardLabel = $('hero-card-label').value;
-            d.hero.cardTitle = $('hero-card-title').value;
-            d.hero.cardText = $('hero-card-text').value;
-        })));
-        document.querySelectorAll('[data-save="about"]').forEach(b => b.addEventListener('click', () => save(d => {
-            d.about.eyebrow = $('about-eyebrow').value;
-            d.about.title = $('about-title').value;
-            d.about.paragraphs = $('about-paragraphs').value.split('\n').map(s => s.trim()).filter(Boolean);
-            d.about.stats = $('about-stats').value.split('\n').map(line => {
-                const [num, ...rest] = line.split('|');
-                return { num: (num || '').trim(), label: rest.join('|').trim() };
-            }).filter(s => s.num || s.label);
-        })));
-        document.querySelectorAll('[data-save="contact"]').forEach(b => b.addEventListener('click', () => save(d => {
-            d.contact.eyebrow = $('ct-eyebrow').value;
-            d.contact.title = $('ct-title').value;
-            d.contact.text = $('ct-text').value;
-            d.site.email = $('ct-email').value;
-            d.site.telegram = $('ct-telegram').value;
-            d.site.whatsapp = $('ct-whatsapp').value;
-        })));
-
-        document.querySelectorAll('[data-add="dir"]').forEach(b => b.addEventListener('click', () => save(d => {
-            const idx = $('dir-edit-index').value;
-            const item = { title: $('dir-item-title').value, text: $('dir-item-text').value, result: $('dir-item-result').value };
-            if (idx !== '') d.directions.items[Number(idx)] = item;
-            else d.directions.items.push(item);
-            $('dir-edit-index').value = '';
-            $('dir-item-title').value = ''; $('dir-item-text').value = ''; $('dir-item-result').value = '';
-        })));
-        document.querySelectorAll('[data-add="svc"]').forEach(b => b.addEventListener('click', () => save(d => {
-            const idx = $('svc-edit-index').value;
-            const item = { tag: $('svc-item-tag').value, title: $('svc-item-title').value, text: $('svc-item-text').value };
-            if (idx !== '') d.services.items[Number(idx)] = item;
-            else d.services.items.push(item);
-            $('svc-edit-index').value = '';
-            $('svc-item-tag').value = ''; $('svc-item-title').value = ''; $('svc-item-text').value = '';
-        })));
-        document.querySelectorAll('[data-add="proc"]').forEach(b => b.addEventListener('click', () => save(d => {
-            const idx = $('proc-edit-index').value;
-            const item = { num: $('proc-item-num').value, title: $('proc-item-title').value, text: $('proc-item-text').value };
-            if (idx !== '') d.process.steps[Number(idx)] = item;
-            else d.process.steps.push(item);
-            $('proc-edit-index').value = '';
-            $('proc-item-num').value = ''; $('proc-item-title').value = ''; $('proc-item-text').value = '';
-        })));
-        document.querySelectorAll('[data-add="faq"]').forEach(b => b.addEventListener('click', () => save(d => {
-            const idx = $('faq-edit-index').value;
-            const item = { q: $('faq-item-q').value, a: $('faq-item-a').value };
-            if (idx !== '') d.faq.items[Number(idx)] = item;
-            else d.faq.items.push(item);
-            $('faq-edit-index').value = '';
-            $('faq-item-q').value = ''; $('faq-item-a').value = '';
-        })));
-        document.querySelectorAll('[data-add="jrn"]').forEach(b => b.addEventListener('click', () => save(d => {
-            const idx = $('jrn-edit-index').value;
-            const item = { date: $('jrn-item-date').value || 'Без даты', title: $('jrn-item-title').value, excerpt: $('jrn-item-excerpt').value, body: $('jrn-item-body').value };
-            if (idx !== '') d.journalPage.items[Number(idx)] = item;
-            else d.journalPage.items.unshift(item);
-            $('jrn-edit-index').value = '';
-            $('jrn-item-date').value = ''; $('jrn-item-title').value = ''; $('jrn-item-excerpt').value = ''; $('jrn-item-body').value = '';
-        })));
-        document.querySelectorAll('[data-add="rev"]').forEach(b => b.addEventListener('click', () => save(d => {
-            const idx = $('rev-edit-index').value;
-            const item = {
-                name: $('rev-item-name').value,
-                role: $('rev-item-role').value,
-                rating: Math.min(5, Math.max(1, Number($('rev-item-rating').value) || 5)),
-                text: $('rev-item-text').value,
-                status: 'published'
-            };
-            if (idx !== '') d.reviewsPage.items[Number(idx)] = item;
-            else d.reviewsPage.items.push(item);
-            $('rev-edit-index').value = '';
-            $('rev-item-name').value = ''; $('rev-item-role').value = ''; $('rev-item-rating').value = 5; $('rev-item-text').value = '';
-        })));
-
-        ['dir','svc','proc','faq','jrn','rev'].forEach(k => {
-            document.querySelectorAll(`[data-reset="${k}"]`).forEach(b => b.addEventListener('click', () => {
-                $(`${k}-edit-index`).value = '';
-            }));
+        document.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.remove('is-open'));
         });
 
-        document.addEventListener('click', (e) => {
-            const t = e.target;
-            if (!(t instanceof HTMLElement)) return;
-            if (t.closest('.admin-tab')) return;
-
-            if (t.dataset.editDir !== undefined) {
-                const idx = Number(t.dataset.editDir);
-                const it = window.ObrazStore.load().directions.items[idx];
-                $('dir-edit-index').value = idx;
-                $('dir-item-title').value = it.title;
-                $('dir-item-text').value = it.text;
-                $('dir-item-result').value = it.result;
-            }
-            if (t.dataset.delDir !== undefined) save(d => { d.directions.items.splice(Number(t.dataset.delDir), 1); });
-
-            if (t.dataset.editSvc !== undefined) {
-                const idx = Number(t.dataset.editSvc);
-                const it = window.ObrazStore.load().services.items[idx];
-                $('svc-edit-index').value = idx;
-                $('svc-item-tag').value = it.tag;
-                $('svc-item-title').value = it.title;
-                $('svc-item-text').value = it.text;
-            }
-            if (t.dataset.delSvc !== undefined) save(d => { d.services.items.splice(Number(t.dataset.delSvc), 1); });
-
-            if (t.dataset.editProc !== undefined) {
-                const idx = Number(t.dataset.editProc);
-                const it = window.ObrazStore.load().process.steps[idx];
-                $('proc-edit-index').value = idx;
-                $('proc-item-num').value = it.num;
-                $('proc-item-title').value = it.title;
-                $('proc-item-text').value = it.text;
-            }
-            if (t.dataset.delProc !== undefined) save(d => { d.process.steps.splice(Number(t.dataset.delProc), 1); });
-
-            if (t.dataset.editFaq !== undefined) {
-                const idx = Number(t.dataset.editFaq);
-                const it = window.ObrazStore.load().faq.items[idx];
-                $('faq-edit-index').value = idx;
-                $('faq-item-q').value = it.q;
-                $('faq-item-a').value = it.a;
-            }
-            if (t.dataset.delFaq !== undefined) save(d => { d.faq.items.splice(Number(t.dataset.delFaq), 1); });
-
-            if (t.dataset.editJrn !== undefined) {
-                const idx = Number(t.dataset.editJrn);
-                const it = window.ObrazStore.load().journalPage.items[idx];
-                $('jrn-edit-index').value = idx;
-                $('jrn-item-date').value = it.date;
-                $('jrn-item-title').value = it.title;
-                $('jrn-item-excerpt').value = it.excerpt;
-                $('jrn-item-body').value = it.body || '';
-            }
-            if (t.dataset.delJrn !== undefined) save(d => { d.journalPage.items.splice(Number(t.dataset.delJrn), 1); });
-
-            if (t.dataset.editRev !== undefined) {
-                const idx = Number(t.dataset.editRev);
-                const it = window.ObrazStore.load().reviewsPage.items[idx];
-                $('rev-edit-index').value = idx;
-                $('rev-item-name').value = it.name;
-                $('rev-item-role').value = it.role;
-                $('rev-item-rating').value = it.rating;
-                $('rev-item-text').value = it.text;
-            }
-            if (t.dataset.toggleRev !== undefined) save(d => {
-                const idx = Number(t.dataset.toggleRev);
-                const it = d.reviewsPage.items[idx];
-                it.status = it.status === 'published' ? 'pending' : 'published';
-            });
-            if (t.dataset.delRev !== undefined) save(d => { d.reviewsPage.items.splice(Number(t.dataset.delRev), 1); });
+        pageSelect.addEventListener('change', (e) => {
+            currentPage = e.target.value;
+            currentSection = currentPage === 'index' ? 'hero' : currentPage;
+            updateUI();
         });
 
-        const statsCode = $('stats-code');
-        const statsSave = $('statsSave');
-        const statsBlock = $('statsBlock');
-        if (statsSave && statsCode && statsBlock && window.ObrazAnalytics) {
-            const currentCode = window.ObrazAnalytics.getCode();
-            if (currentCode) statsCode.value = currentCode;
-            const refreshStats = async () => {
-                const code = window.ObrazAnalytics.getCode();
-                if (!code) {
-                    statsBlock.innerHTML = '<p style="font-size:14px;color:var(--color-muted);">Счётчик не подключён. Введите код выше и нажмите «Подключить».</p>';
-                    return;
-                }
-                statsBlock.innerHTML = '<p style="font-size:14px;color:var(--color-muted);">Загружаем данные…</p>';
-                const data = await window.ObrazAnalytics.fetchStats(code);
-                if (!data) {
-                    statsBlock.innerHTML = `<p style="font-size:14px;color:var(--color-muted);">Данные появятся после первого визита на сайт. Счётчик уже установлен (код: <strong>${code}</strong>).</p>`;
-                    return;
-                }
-                statsBlock.innerHTML = `<pre style="font-size:12px;background:var(--color-bg);padding:16px;border-radius:12px;overflow:auto;max-height:300px;">${JSON.stringify(data, null, 2)}</pre>`;
-            };
-            statsSave.addEventListener('click', () => {
-                window.ObrazAnalytics.setCode(statsCode.value.trim());
-                refreshStats();
-            });
-            refreshStats();
-        }
+        document.getElementById('adminSaveBtn').addEventListener('click', () => {
+            const empty = validateRequired();
+            if (empty > 0) {
+                window.ObrazToast && window.ObrazToast.show(`Заполните ${empty} поле(й)`);
+                return;
+            }
+            window.ObrazStore.save(adminData);
+            hasChanges = false;
+            updateStatus();
+            updateUI();
+        });
 
-        $('dataExport').addEventListener('click', () => {
-            const blob = new Blob([window.ObrazStore.exportJson()], { type: 'application/json' });
+        document.getElementById('adminResetBtn').addEventListener('click', () => {
+            if (confirm('Сбросить всё к демо-данным? Ваши изменения будут потеряны.')) {
+                window.ObrazStore.reset();
+                adminData = JSON.parse(JSON.stringify(window.ObrazStore.load()));
+                hasChanges = false;
+                updateStatus();
+                updateUI();
+            }
+        });
+
+        document.getElementById('adminSectionReset').addEventListener('click', () => {
+            if (!confirm('Сбросить текущую секцию к демо-данным?')) return;
+            const defaults = JSON.parse(JSON.stringify(window.OBRAZ_DEFAULTS));
+            if (currentPage === 'index') {
+                if (currentSection === 'site') adminData.site = defaults.site;
+                else if (currentSection === 'marquee') adminData.marquee = defaults.marquee;
+                else if (currentSection === 'audience') adminData.audience = defaults.audience;
+                else if (currentSection === 'guarantees') adminData.guarantees = defaults.guarantees;
+                else if (currentSection === 'reviews') adminData.reviewsPage = defaults.reviewsPage;
+                else if (defaults[currentSection]) adminData[currentSection] = defaults[currentSection];
+            } else if (defaults[currentPage + 'Page']) {
+                adminData[currentPage + 'Page'] = defaults[currentPage + 'Page'];
+            } else if (defaults[currentPage]) {
+                adminData[currentPage] = defaults[currentPage];
+            }
+            hasChanges = true;
+            updateStatus();
+            updateUI();
+        });
+
+        document.getElementById('adminExportBtn').addEventListener('click', () => {
+            const json = JSON.stringify(adminData, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'data.json';
+            a.href = url;
+            a.download = 'data-backup.json';
             a.click();
-            URL.revokeObjectURL(a.href);
+            URL.revokeObjectURL(url);
+            window.ObrazToast && window.ObrazToast.show('Файл экспортирован');
         });
-        $('dataImport').addEventListener('change', (e) => {
-            const f = e.target.files[0];
-            if (!f) return;
+
+        document.getElementById('adminImportInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
             const reader = new FileReader();
-            reader.onload = () => {
+            reader.onload = (ev) => {
                 try {
-                    window.ObrazStore.importJson(reader.result);
-                    refreshAll();
-                    toast('Данные загружены.');
+                    const parsed = JSON.parse(ev.target.result);
+                    adminData = parsed;
+                    hasChanges = true;
+                    updateStatus();
+                    updateUI();
+                    window.ObrazToast && window.ObrazToast.show('Данные импортированы');
                 } catch (err) {
-                    toast('Не удалось загрузить файл: ' + err.message, 'error');
+                    alert('Ошибка импорта: ' + err.message);
                 }
             };
-            reader.readAsText(f);
+            reader.readAsText(file);
             e.target.value = '';
         });
-        $('dataReset').addEventListener('click', () => {
-            if (confirm('Сбросить все данные к демо-версии?')) {
-                window.ObrazStore.reset();
-                refreshAll();
+
+        document.getElementById('adminPreviewToggle').addEventListener('click', () => {
+            const preview = adminModal.querySelector('.admin-preview');
+            if (preview) preview.classList.toggle('is-overlay');
+        });
+
+        document.getElementById('adminOpenPage').addEventListener('click', () => {
+            const file = currentPage === 'index' ? 'index.html' : currentPage + '.html';
+            window.open(file, '_blank');
+        });
+
+        // Горячие клавиши: Ctrl/⌘+S — сохранить, Esc — закрыть
+        document.addEventListener('keydown', (e) => {
+            if (!adminModal.classList.contains('is-open')) return;
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                document.getElementById('adminSaveBtn').click();
+            } else if (e.key === 'Escape' && !document.querySelector('.modal.is-open:not(#adminModal)')) {
+                // Сначала закрываем превью-оверлей на мобилке, потом админку
+                const preview = adminModal.querySelector('.admin-preview');
+                if (preview && preview.classList.contains('is-overlay')) {
+                    preview.classList.remove('is-overlay');
+                }
             }
         });
 
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') { close('loginModal'); close('adminModal'); }
+        // Защита от потери несохранённых изменений при закрытии вкладки
+        window.addEventListener('beforeunload', (e) => {
+            if (hasChanges) { e.preventDefault(); e.returnValue = ''; }
+        });
+
+        checkSession();
+    };
+
+    const openAdmin = () => {
+        adminModal.classList.add('is-open');
+        document.body.style.overflow = 'hidden';
+        adminData = JSON.parse(JSON.stringify(window.ObrazStore.load()));
+        hasChanges = false;
+        updateStatus();
+        updateUI();
+    };
+
+    const updateStatus = () => {
+        statusBadge.style.display = hasChanges ? 'inline-block' : 'none';
+    };
+
+    const schedulePreview = (delay = 30) => {
+        if (previewTimer) clearTimeout(previewTimer);
+        previewTimer = setTimeout(() => { previewTimer = null; renderPreview(); }, delay);
+    };
+
+    const updateUI = () => {
+        renderEditor();
+        schedulePreview();
+    };
+
+    const validateRequired = () => {
+        let empty = 0;
+        formContainer.querySelectorAll('[data-bind]').forEach(input => {
+            if (!input.value.trim()) { input.classList.add('is-invalid'); empty++; }
+            else input.classList.remove('is-invalid');
+        });
+        return empty;
+    };
+
+    const renderEditor = () => {
+        let html = '';
+
+        if (currentPage === 'index') {
+            const tabs = [
+                { id: 'hero', label: 'Hero' },
+                { id: 'about', label: 'О себе' },
+                { id: 'directions', label: 'Направления' },
+                { id: 'services', label: 'Услуги' },
+                { id: 'process', label: 'Процесс' },
+                { id: 'result', label: 'Результат' },
+                { id: 'reviews', label: 'Отзывы' },
+                { id: 'faq', label: 'FAQ' },
+                { id: 'marquee', label: 'Бегущая строка' },
+                { id: 'contact', label: 'Контакты' },
+                { id: 'site', label: 'Сайт' }
+            ];
+            html += '<div class="admin-tabs">';
+            tabs.forEach(t => {
+                html += `<button class="admin-tab ${currentSection === t.id ? 'is-active' : ''}" data-section="${t.id}">${t.label}</button>`;
+            });
+            html += '</div>';
+        }
+
+        html += '<div class="admin-fields">';
+
+        if (currentPage === 'index') {
+            if (currentSection === 'hero') {
+                html += `
+                    <label class="form__label">Плашка<input type="text" class="form__input" data-bind="hero.eyebrow" value="${esc(adminData.hero.eyebrow)}"></label>
+                    <label class="form__label">Заголовок<textarea class="form__input" rows="2" data-bind="hero.title">${esc(adminData.hero.title)}</textarea></label>
+                    <label class="form__label">Подзаголовок<textarea class="form__input" rows="3" data-bind="hero.text">${esc(adminData.hero.text)}</textarea></label>
+                    <label class="form__label">Фото (URL)<input type="text" class="form__input" data-bind="hero.photo" value="${esc(adminData.hero.photo)}"></label>
+                    <label class="form__label">Кнопка 1<input type="text" class="form__input" data-bind="hero.primaryBtn" value="${esc(adminData.hero.primaryBtn)}"></label>
+                    <label class="form__label">Кнопка 2<input type="text" class="form__input" data-bind="hero.secondaryBtn" value="${esc(adminData.hero.secondaryBtn)}"></label>
+                    <label class="form__label">Плашка на фото<input type="text" class="form__input" data-bind="hero.cardLabel" value="${esc(adminData.hero.cardLabel)}"></label>
+                    <label class="form__label">Заголовок на фото<input type="text" class="form__input" data-bind="hero.cardTitle" value="${esc(adminData.hero.cardTitle)}"></label>
+                    <label class="form__label">Текст на фото<textarea class="form__input" rows="2" data-bind="hero.cardText">${esc(adminData.hero.cardText)}</textarea></label>
+                    <label class="form__label">Бейджи (по одному в строке)<textarea class="form__input" rows="4" data-bind="hero.badges">${adminData.hero.badges.join('\n')}</textarea></label>
+                `;
+            } else if (currentSection === 'about') {
+                html += `
+                    <label class="form__label">Плашка<input type="text" class="form__input" data-bind="about.eyebrow" value="${esc(adminData.about.eyebrow)}"></label>
+                    <label class="form__label">Заголовок<input type="text" class="form__input" data-bind="about.title" value="${esc(adminData.about.title)}"></label>
+                    <label class="form__label">Абзацы (разделяйте пустой строкой)<textarea class="form__input" rows="6" data-bind="about.paragraphs">${esc(adminData.about.paragraphs.join('\n\n'))}</textarea></label>
+                    ${adminData.about.stats.map((s, i) => `
+                        <div class="admin-card-item">
+                            <div style="display:flex; justify-content:space-between;">
+                                <strong>Стат ${i+1}</strong>
+                                <button class="admin-btn-del" data-del="about.stats.${i}">Удалить</button>
+                            </div>
+                            <label class="form__label">Число<input type="text" class="form__input" data-bind="about.stats.${i}.num" value="${esc(s.num)}"></label>
+                            <label class="form__label">Подпись<input type="text" class="form__input" data-bind="about.stats.${i}.label" value="${esc(s.label)}"></label>
+                        </div>
+                    `).join('')}
+                    <button class="btn btn--ghost" data-add="about.stats" style="width:100%;">+ Добавить стат</button>
+                `;
+            } else if (currentSection === 'directions') {
+                adminData.directions.items.forEach((item, i) => {
+                    html += `
+                        <div class="admin-card-item" draggable="true" data-arr="directions.items" data-idx="${i}">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                <span class="admin-card-item__handle">☰</span>
+                                <strong style="flex:1;">Карточка ${i+1}</strong>
+                                <div class="admin-card-item__actions">
+                                    <button data-move="up" data-arr="directions.items" data-idx="${i}" title="Вверх">↑</button>
+                                    <button data-move="down" data-arr="directions.items" data-idx="${i}" title="Вниз">↓</button>
+                                    <button class="admin-btn-del" data-del="directions.items.${i}">✕</button>
+                                </div>
+                            </div>
+                            <label class="form__label">Заголовок<input type="text" class="form__input" data-bind="directions.items.${i}.title" value="${esc(item.title)}"></label>
+                            <label class="form__label">Текст<textarea class="form__input" rows="2" data-bind="directions.items.${i}.text">${esc(item.text)}</textarea></label>
+                            <label class="form__label">Результат<textarea class="form__input" rows="2" data-bind="directions.items.${i}.result">${esc(item.result)}</textarea></label>
+                        </div>
+                    `;
+                });
+                html += `<button class="btn btn--ghost" data-add="directions.items" data-add-template='{"title":"Новое направление","text":"Описание","result":"Результат"}' style="width:100%;">+ Добавить направление</button>`;
+            } else if (currentSection === 'services') {
+                adminData.services.items.forEach((item, i) => {
+                    html += `
+                        <div class="admin-card-item" draggable="true" data-arr="services.items" data-idx="${i}">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                <span class="admin-card-item__handle">☰</span>
+                                <strong style="flex:1;">Услуга ${i+1}</strong>
+                                <div class="admin-card-item__actions">
+                                    <button data-move="up" data-arr="services.items" data-idx="${i}">↑</button>
+                                    <button data-move="down" data-arr="services.items" data-idx="${i}">↓</button>
+                                    <button class="admin-btn-del" data-del="services.items.${i}">✕</button>
+                                </div>
+                            </div>
+                            <label class="form__label">Тег<input type="text" class="form__input" data-bind="services.items.${i}.tag" value="${esc(item.tag)}"></label>
+                            <label class="form__label">Заголовок<input type="text" class="form__input" data-bind="services.items.${i}.title" value="${esc(item.title)}"></label>
+                            <label class="form__label">Описание<textarea class="form__input" rows="2" data-bind="services.items.${i}.text">${esc(item.text)}</textarea></label>
+                        </div>
+                    `;
+                });
+                html += `<button class="btn btn--ghost" data-add="services.items" data-add-template='{"tag":"Тег","title":"Новая услуга","text":"Описание"}' style="width:100%;">+ Добавить услугу</button>`;
+            } else if (currentSection === 'process') {
+                adminData.process.steps.forEach((item, i) => {
+                    html += `
+                        <div class="admin-card-item" draggable="true" data-arr="process.steps" data-idx="${i}">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                <span class="admin-card-item__handle">☰</span>
+                                <strong style="flex:1;">Шаг ${i+1}</strong>
+                                <div class="admin-card-item__actions">
+                                    <button data-move="up" data-arr="process.steps" data-idx="${i}">↑</button>
+                                    <button data-move="down" data-arr="process.steps" data-idx="${i}">↓</button>
+                                    <button class="admin-btn-del" data-del="process.steps.${i}">✕</button>
+                                </div>
+                            </div>
+                            <label class="form__label">Номер<input type="text" class="form__input" data-bind="process.steps.${i}.num" value="${esc(item.num)}"></label>
+                            <label class="form__label">Заголовок<input type="text" class="form__input" data-bind="process.steps.${i}.title" value="${esc(item.title)}"></label>
+                            <label class="form__label">Описание<textarea class="form__input" rows="2" data-bind="process.steps.${i}.text">${esc(item.text)}</textarea></label>
+                        </div>
+                    `;
+                });
+                html += `<button class="btn btn--ghost" data-add="process.steps" data-add-template='{"num":"05","title":"Новый шаг","text":"Описание"}' style="width:100%;">+ Добавить шаг</button>`;
+            } else if (currentSection === 'result') {
+                html += `
+                    <label class="form__label">Заголовок<input type="text" class="form__input" data-bind="result.title" value="${esc(adminData.result.title)}"></label>
+                    <label class="form__label">Текст<textarea class="form__input" rows="3" data-bind="result.text">${esc(adminData.result.text)}</textarea></label>
+                    <label class="form__label">Кнопка<input type="text" class="form__input" data-bind="result.btn" value="${esc(adminData.result.btn)}"></label>
+                `;
+            } else if (currentSection === 'reviews') {
+                adminData.reviewsPage.items.forEach((item, i) => {
+                    html += `
+                        <div class="admin-card-item" draggable="true" data-arr="reviewsPage.items" data-idx="${i}">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                <span class="admin-card-item__handle">☰</span>
+                                <strong style="flex:1;">Отзыв ${i+1}</strong>
+                                <div class="admin-card-item__actions">
+                                    <button data-move="up" data-arr="reviewsPage.items" data-idx="${i}">↑</button>
+                                    <button data-move="down" data-arr="reviewsPage.items" data-idx="${i}">↓</button>
+                                    <button class="admin-btn-del" data-del="reviewsPage.items.${i}">✕</button>
+                                </div>
+                            </div>
+                            <label class="form__label">Имя<input type="text" class="form__input" data-bind="reviewsPage.items.${i}.name" value="${esc(item.name)}"></label>
+                            <label class="form__label">Роль<input type="text" class="form__input" data-bind="reviewsPage.items.${i}.role" value="${esc(item.role)}"></label>
+                            <label class="form__label">Рейтинг (1–5)<input type="number" min="1" max="5" class="form__input" data-bind="reviewsPage.items.${i}.rating" value="${esc(item.rating)}"></label>
+                            <label class="form__label">Текст<textarea class="form__input" rows="3" data-bind="reviewsPage.items.${i}.text">${esc(item.text)}</textarea></label>
+                        </div>
+                    `;
+                });
+                html += `<button class="btn btn--ghost" data-add="reviewsPage.items" data-add-template='{"name":"Имя","role":"Роль","text":"Текст","rating":5,"status":"published"}' style="width:100%;">+ Добавить отзыв</button>`;
+            } else if (currentSection === 'faq') {
+                adminData.faq.items.forEach((item, i) => {
+                    html += `
+                        <div class="admin-card-item" draggable="true" data-arr="faq.items" data-idx="${i}">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                                <span class="admin-card-item__handle">☰</span>
+                                <strong style="flex:1;">Вопрос ${i+1}</strong>
+                                <div class="admin-card-item__actions">
+                                    <button data-move="up" data-arr="faq.items" data-idx="${i}">↑</button>
+                                    <button data-move="down" data-arr="faq.items" data-idx="${i}">↓</button>
+                                    <button class="admin-btn-del" data-del="faq.items.${i}">✕</button>
+                                </div>
+                            </div>
+                            <label class="form__label">Вопрос<input type="text" class="form__input" data-bind="faq.items.${i}.q" value="${esc(item.q)}"></label>
+                            <label class="form__label">Ответ<textarea class="form__input" rows="3" data-bind="faq.items.${i}.a">${esc(item.a)}</textarea></label>
+                        </div>
+                    `;
+                });
+                html += `<button class="btn btn--ghost" data-add="faq.items" data-add-template='{"q":"Новый вопрос?","a":"Ответ"}' style="width:100%;">+ Добавить вопрос</button>`;
+            } else if (currentSection === 'marquee') {
+                html += `
+                    <label class="form__label">Фразы (по одной в строке)<textarea class="form__input" rows="10" data-bind="marquee.items">${esc((adminData.marquee && adminData.marquee.items || []).join('\n'))}</textarea></label>
+                `;
+            } else if (currentSection === 'contact') {
+                html += `
+                    <label class="form__label">Плашка<input type="text" class="form__input" data-bind="contact.eyebrow" value="${esc(adminData.contact.eyebrow)}"></label>
+                    <label class="form__label">Заголовок<input type="text" class="form__input" data-bind="contact.title" value="${esc(adminData.contact.title)}"></label>
+                    <label class="form__label">Текст<textarea class="form__input" rows="2" data-bind="contact.text">${esc(adminData.contact.text)}</textarea></label>
+                `;
+            } else if (currentSection === 'site') {
+                html += `
+                    <label class="form__label">Название сайта<input type="text" class="form__input" data-bind="site.title" value="${esc(adminData.site.title)}"></label>
+                    <label class="form__label">Telegram (URL)<input type="text" class="form__input" data-bind="site.telegram" value="${esc(adminData.site.telegram)}"></label>
+                    <label class="form__label">WhatsApp (URL)<input type="text" class="form__input" data-bind="site.whatsapp" value="${esc(adminData.site.whatsapp)}"></label>
+                    <label class="form__label">E-mail<input type="email" class="form__input" data-bind="site.email" value="${esc(adminData.site.email)}"></label>
+                `;
+            }
+        } else if (currentPage === 'about') {
+            html += `
+                <label class="form__label">Заголовок страницы<textarea class="form__input" rows="2" data-bind="aboutPage.title">${esc(adminData.aboutPage.title)}</textarea></label>
+                <label class="form__label">Подзаголовок<textarea class="form__input" rows="3" data-bind="aboutPage.text">${esc(adminData.aboutPage.text)}</textarea></label>
+                <label class="form__label">Био заголовок<input type="text" class="form__input" data-bind="aboutPage.bioHeading" value="${esc(adminData.aboutPage.bioHeading)}"></label>
+                <label class="form__label">Био текст<textarea class="form__input" rows="3" data-bind="aboutPage.bioText">${esc(adminData.aboutPage.bioText)}</textarea></label>
+                <label class="form__label">Подход заголовок<input type="text" class="form__input" data-bind="aboutPage.approachHeading" value="${esc(adminData.aboutPage.approachHeading)}"></label>
+                <label class="form__label">Подход текст<textarea class="form__input" rows="3" data-bind="aboutPage.approachText">${esc(adminData.aboutPage.approachText)}</textarea></label>
+                <label class="form__label">Список (по одному в строке)<textarea class="form__input" rows="6" data-bind="aboutPage.list">${esc((adminData.aboutPage.list || []).join('\n'))}</textarea></label>
+                <label class="form__label">Ценности — плашка<input type="text" class="form__input" data-bind="aboutPage.valuesEyebrow" value="${esc(adminData.aboutPage.valuesEyebrow)}"></label>
+                <label class="form__label">Ценности — заголовок<input type="text" class="form__input" data-bind="aboutPage.valuesTitle" value="${esc(adminData.aboutPage.valuesTitle)}"></label>
+                ${adminData.aboutPage.values.map((v, i) => `
+                    <div class="admin-card-item">
+                        <div style="display:flex; justify-content:space-between;">
+                            <strong>Ценность ${i+1}</strong>
+                            <button class="admin-btn-del" data-del="aboutPage.values.${i}">Удалить</button>
+                        </div>
+                        <label class="form__label">Заголовок<input type="text" class="form__input" data-bind="aboutPage.values.${i}.title" value="${esc(v.title)}"></label>
+                        <label class="form__label">Текст<textarea class="form__input" rows="2" data-bind="aboutPage.values.${i}.text">${esc(v.text)}</textarea></label>
+                    </div>
+                `).join('')}
+                <button class="btn btn--ghost" data-add="aboutPage.values" data-add-template='{"title":"Ценность","text":"Описание"}' style="width:100%;">+ Добавить ценность</button>
+            `;
+        } else if (currentPage === 'journal') {
+            html += `<label class="form__label">Заголовок страницы<input type="text" class="form__input" data-bind="journalPage.title" value="${esc(adminData.journalPage.title)}"></label>`;
+            html += `<label class="form__label">Описание<textarea class="form__input" rows="2" data-bind="journalPage.text">${esc(adminData.journalPage.text)}</textarea></label>`;
+            adminData.journalPage.items.forEach((item, i) => {
+                html += `
+                    <div class="admin-card-item" draggable="true" data-arr="journalPage.items" data-idx="${i}">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                            <span class="admin-card-item__handle">☰</span>
+                            <strong style="flex:1;">Статья ${i+1}</strong>
+                            <div class="admin-card-item__actions">
+                                <button data-move="up" data-arr="journalPage.items" data-idx="${i}">↑</button>
+                                <button data-move="down" data-arr="journalPage.items" data-idx="${i}">↓</button>
+                                <button class="admin-btn-del" data-del="journalPage.items.${i}">✕</button>
+                            </div>
+                        </div>
+                        <label class="form__label">Заголовок<input type="text" class="form__input" data-bind="journalPage.items.${i}.title" value="${esc(item.title)}"></label>
+                        <label class="form__label">Дата<input type="text" class="form__input" data-bind="journalPage.items.${i}.date" value="${esc(item.date)}"></label>
+                        <label class="form__label">Краткое описание<textarea class="form__input" rows="2" data-bind="journalPage.items.${i}.excerpt">${esc(item.excerpt)}</textarea></label>
+                        <label class="form__label">Полный текст<textarea class="form__input" rows="6" data-bind="journalPage.items.${i}.body">${esc(item.body || '')}</textarea></label>
+                    </div>
+                `;
+            });
+            html += `<button class="btn btn--ghost" data-add="journalPage.items" data-add-template='{"date":"Дата","title":"Новая статья","excerpt":"Описание","body":""}' style="width:100%;">+ Добавить статью</button>`;
+        } else if (currentPage === 'reviews') {
+            html += `<label class="form__label">Заголовок страницы<input type="text" class="form__input" data-bind="reviewsPage.title" value="${esc(adminData.reviewsPage.title)}"></label>`;
+            html += `<label class="form__label">Описание<textarea class="form__input" rows="2" data-bind="reviewsPage.text">${esc(adminData.reviewsPage.text)}</textarea></label>`;
+            adminData.reviewsPage.items.forEach((item, i) => {
+                html += `
+                    <div class="admin-card-item" draggable="true" data-arr="reviewsPage.items" data-idx="${i}">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                            <span class="admin-card-item__handle">☰</span>
+                            <strong style="flex:1;">Отзыв ${i+1}</strong>
+                            <div class="admin-card-item__actions">
+                                <button data-move="up" data-arr="reviewsPage.items" data-idx="${i}">↑</button>
+                                <button data-move="down" data-arr="reviewsPage.items" data-idx="${i}">↓</button>
+                                <button class="admin-btn-del" data-del="reviewsPage.items.${i}">✕</button>
+                            </div>
+                        </div>
+                        <label class="form__label">Имя<input type="text" class="form__input" data-bind="reviewsPage.items.${i}.name" value="${esc(item.name)}"></label>
+                        <label class="form__label">Роль<input type="text" class="form__input" data-bind="reviewsPage.items.${i}.role" value="${esc(item.role)}"></label>
+                        <label class="form__label">Рейтинг<input type="number" min="1" max="5" class="form__input" data-bind="reviewsPage.items.${i}.rating" value="${esc(item.rating)}"></label>
+                        <label class="form__label">Текст<textarea class="form__input" rows="3" data-bind="reviewsPage.items.${i}.text">${esc(item.text)}</textarea></label>
+                    </div>
+                `;
+            });
+            html += `<button class="btn btn--ghost" data-add="reviewsPage.items" data-add-template='{"name":"Имя","role":"Роль","text":"Текст","rating":5,"status":"published"}' style="width:100%;">+ Добавить отзыв</button>`;
+        } else if (currentPage === 'documents') {
+            html += `<label class="form__label">Заголовок страницы<input type="text" class="form__input" data-bind="documentsPage.title" value="${esc(adminData.documentsPage.title)}"></label>`;
+            html += `<label class="form__label">Описание<textarea class="form__input" rows="2" data-bind="documentsPage.text">${esc(adminData.documentsPage.text)}</textarea></label>`;
+            adminData.documentsPage.docs.forEach((item, i) => {
+                html += `
+                    <div class="admin-card-item" draggable="true" data-arr="documentsPage.docs" data-idx="${i}">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                            <span class="admin-card-item__handle">☰</span>
+                            <strong style="flex:1;">Документ ${i+1}</strong>
+                            <div class="admin-card-item__actions">
+                                <button data-move="up" data-arr="documentsPage.docs" data-idx="${i}">↑</button>
+                                <button data-move="down" data-arr="documentsPage.docs" data-idx="${i}">↓</button>
+                                <button class="admin-btn-del" data-del="documentsPage.docs.${i}">✕</button>
+                            </div>
+                        </div>
+                        <label class="form__label">Название<input type="text" class="form__input" data-bind="documentsPage.docs.${i}.title" value="${esc(item.title)}"></label>
+                        <label class="form__label">Описание<input type="text" class="form__input" data-bind="documentsPage.docs.${i}.subtitle" value="${esc(item.subtitle)}"></label>
+                        <label class="form__label">Ссылка (URL)<input type="text" class="form__input" data-bind="documentsPage.docs.${i}.file" value="${esc(item.file)}"></label>
+                    </div>
+                `;
+            });
+            html += `<button class="btn btn--ghost" data-add="documentsPage.docs" data-add-template='{"title":"Новый документ","subtitle":"Описание","file":"#"}' style="width:100%;">+ Добавить документ</button>`;
+            html += `<label class="form__label">Заголовок реквизитов<input type="text" class="form__input" data-bind="documentsPage.requisitesTitle" value="${esc(adminData.documentsPage.requisitesTitle)}"></label>`;
+            html += `<label class="form__label">Подзаголовок реквизитов<textarea class="form__input" rows="2" data-bind="documentsPage.requisitesSub">${esc(adminData.documentsPage.requisitesSub)}</textarea></label>`;
+            adminData.documentsPage.requisites.forEach((item, i) => {
+                html += `
+                    <div class="admin-card-item">
+                        <div style="display:flex; justify-content:space-between;">
+                            <strong>Реквизит ${i+1}</strong>
+                            <button class="admin-btn-del" data-del="documentsPage.requisites.${i}">Удалить</button>
+                        </div>
+                        <label class="form__label">Заголовок<input type="text" class="form__input" data-bind="documentsPage.requisites.${i}.title" value="${esc(item.title)}"></label>
+                        <label class="form__label">Текст<input type="text" class="form__input" data-bind="documentsPage.requisites.${i}.text" value="${esc(item.text)}"></label>
+                    </div>
+                `;
+            });
+            html += `<button class="btn btn--ghost" data-add="documentsPage.requisites" data-add-template='{"title":"Название","text":"Значение"}' style="width:100%;">+ Добавить реквизит</button>`;
+        }
+
+        html += '</div>';
+        formContainer.innerHTML = html;
+
+        formContainer.querySelectorAll('.admin-tab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentSection = btn.dataset.section;
+                updateUI();
+            });
+        });
+
+        let inputTimer;
+        formContainer.querySelectorAll('[data-bind]').forEach(input => {
+            input.addEventListener('input', (e) => {
+                clearTimeout(inputTimer);
+                inputTimer = setTimeout(() => {
+                    updateData(e.target.dataset.bind, e.target.value);
+                }, 200);
+            });
+        });
+
+        formContainer.querySelectorAll('.admin-btn-del').forEach(btn => {
+            btn.addEventListener('click', () => removeItem(btn.dataset.del));
+        });
+
+        formContainer.querySelectorAll('[data-move]').forEach(btn => {
+            btn.addEventListener('click', () => moveItem(btn.dataset.arr, Number(btn.dataset.idx), btn.dataset.move === 'up' ? -1 : 1));
+        });
+
+        formContainer.querySelectorAll('[data-add]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const template = btn.dataset.addTemplate ? JSON.parse(btn.dataset.addTemplate) : {};
+                addItem(btn.dataset.add, template);
+            });
+        });
+
+        // Drag&drop
+        formContainer.querySelectorAll('.admin-card-item[draggable="true"]').forEach(card => {
+            card.addEventListener('dragstart', (e) => {
+                const arr = card.dataset.arr;
+                const idx = Number(card.dataset.idx);
+                e.dataTransfer.setData('text/plain', JSON.stringify({ arr, idx }));
+                card.classList.add('is-dragging');
+            });
+            card.addEventListener('dragend', () => card.classList.remove('is-dragging'));
+            card.addEventListener('dragover', (e) => { e.preventDefault(); card.classList.add('is-drop-target'); });
+            card.addEventListener('dragleave', () => card.classList.remove('is-drop-target'));
+            card.addEventListener('drop', (e) => {
+                e.preventDefault();
+                card.classList.remove('is-drop-target');
+                let payload;
+                try { payload = JSON.parse(e.dataTransfer.getData('text/plain')); } catch (_) { return; }
+                const toArr = card.dataset.arr;
+                const toIdx = Number(card.dataset.idx);
+                if (payload.arr !== toArr || payload.idx === toIdx) return;
+                const arr = getByPath(adminData, payload.arr);
+                if (!Array.isArray(arr)) return;
+                const [moved] = arr.splice(payload.idx, 1);
+                arr.splice(toIdx, 0, moved);
+                hasChanges = true;
+                updateStatus();
+                updateUI();
+            });
         });
     };
 
-    document.addEventListener('DOMContentLoaded', () => {
-        const wrap = document.createElement('div');
-        wrap.innerHTML = ui;
-        document.body.appendChild(wrap);
-        refreshAll();
-        wire();
-    });
+    const updateData = (path, value) => {
+        if (path === 'about.paragraphs') {
+            setByPath(adminData, 'about.paragraphs', value.split(/\n{2,}/).map(s => s.trim()).filter(Boolean));
+        } else if (path === 'marquee.items') {
+            setByPath(adminData, 'marquee.items', value.split('\n').map(s => s.trim()).filter(Boolean));
+        } else if (path === 'hero.badges') {
+            setByPath(adminData, 'hero.badges', value.split('\n').map(s => s.trim()).filter(Boolean));
+        } else if (path === 'aboutPage.list') {
+            setByPath(adminData, 'aboutPage.list', value.split('\n').map(s => s.trim()).filter(Boolean));
+        } else {
+            setByPath(adminData, path, value);
+        }
+        hasChanges = true;
+        updateStatus();
+        schedulePreview();
+    };
 
-    window.addEventListener('obraz:data-changed', refreshAll);
+    const removeItem = (path) => {
+        if (!confirm('Удалить этот элемент?')) return;
+        const keys = path.split('.');
+        const idx = Number(keys.pop());
+        const arr = getByPath(adminData, keys.join('.'));
+        if (!Array.isArray(arr)) return;
+        arr.splice(idx, 1);
+        hasChanges = true;
+        updateStatus();
+        updateUI();
+        window.ObrazToast && window.ObrazToast.show('Элемент удалён');
+    };
+
+    const addItem = (path, newItem) => {
+        let arr = getByPath(adminData, path);
+        if (!Array.isArray(arr)) { setByPath(adminData, path, []); arr = getByPath(adminData, path); }
+        arr.push(newItem);
+        hasChanges = true;
+        updateStatus();
+        updateUI();
+        window.ObrazToast && window.ObrazToast.show('Элемент добавлен');
+    };
+
+    const moveItem = (path, idx, delta) => {
+        const arr = getByPath(adminData, path);
+        if (!Array.isArray(arr)) return;
+        const to = idx + delta;
+        if (to < 0 || to >= arr.length) return;
+        const [m] = arr.splice(idx, 1);
+        arr.splice(to, 0, m);
+        hasChanges = true;
+        updateStatus();
+        updateUI();
+    };
+
+    const renderPreview = () => {
+        const d = adminData;
+        const stars = (n) => '★'.repeat(Math.max(1, Math.min(5, Number(n) || 5)));
+        const block = (label, inner) => `<div class="pv"><span class="pv-badge">${esc(label)}</span>${inner}</div>`;
+        let html = '';
+
+        if (currentPage === 'index') {
+            if (currentSection === 'hero') {
+                html = block('Hero', `
+                    <p class="pv-eyebrow">${esc(d.hero.eyebrow)}</p>
+                    <h1 class="pv-title pv-title--xl">${d.hero.title}</h1>
+                    <p class="pv-text">${esc(d.hero.text)}</p>
+                    <div class="pv-row">
+                        <span class="pv-chip">${esc(d.hero.primaryBtn)} →</span>
+                        <span class="pv-chip pv-chip--ghost">${esc(d.hero.secondaryBtn)}</span>
+                    </div>
+                    <div class="pv-row pv-badges">${(d.hero.badges || []).map(b => `<span>${esc(b)}</span>`).join('')}</div>
+                    <div class="pv-card pv-photo-card">
+                        <span class="pv-eyebrow">${esc(d.hero.cardLabel)}</span>
+                        <strong>${esc(d.hero.cardTitle)}</strong>
+                        <p class="pv-card__text">${esc(d.hero.cardText)}</p>
+                    </div>
+                `);
+            } else if (currentSection === 'about') {
+                html = block('О себе', `
+                    <p class="pv-eyebrow">${esc(d.about.eyebrow)}</p>
+                    <h2 class="pv-title">${esc(d.about.title)}</h2>
+                    ${(d.about.paragraphs || []).map(p => `<p class="pv-text">${esc(p)}</p>`).join('')}
+                    <div class="pv-stats">${(d.about.stats || []).map(s => `<div class="pv-stat"><span class="pv-stat__num">${esc(s.num)}</span><span class="pv-stat__label">${esc(s.label)}</span></div>`).join('')}</div>
+                `);
+            } else if (currentSection === 'directions') {
+                html = block('Направления', `
+                    <p class="pv-eyebrow">${esc(d.directions.eyebrow || '')}</p>
+                    <h2 class="pv-title">${esc(d.directions.title)}</h2>
+                    <p class="pv-text">${esc(d.directions.sub || '')}</p>
+                    <div class="pv-grid">${(d.directions.items || []).map(it => `<div class="pv-card"><h4 class="pv-card__title">${esc(it.title)}</h4><p class="pv-card__text">${esc(it.text)}</p><p class="pv-card__result">${esc(it.result)}</p></div>`).join('')}</div>
+                `);
+            } else if (currentSection === 'services') {
+                html = block('Услуги', `
+                    <p class="pv-eyebrow">${esc(d.services.eyebrow || '')}</p>
+                    <h2 class="pv-title">${esc(d.services.title)}</h2>
+                    <div class="pv-grid">${(d.services.items || []).map(it => `<div class="pv-card"><span class="pv-tag">${esc(it.tag)}</span><h4 class="pv-card__title">${esc(it.title)}</h4><p class="pv-card__text">${esc(it.text)}</p></div>`).join('')}</div>
+                `);
+            } else if (currentSection === 'process') {
+                html = block('Процесс', `
+                    <p class="pv-eyebrow">${esc(d.process.eyebrow || '')}</p>
+                    <h2 class="pv-title">${esc(d.process.title)}</h2>
+                    <p class="pv-text">${esc(d.process.sub || '')}</p>
+                    <div class="pv-grid pv-grid--2">${(d.process.steps || []).map(s => `<div class="pv-card pv-step"><span class="pv-step__num">${esc(s.num)}</span><div><h4 class="pv-card__title">${esc(s.title)}</h4><p class="pv-card__text">${esc(s.text)}</p></div></div>`).join('')}</div>
+                `);
+            } else if (currentSection === 'result') {
+                html = block('Результат', `
+                    <div class="pv-banner">
+                        <h2 class="pv-title pv-title--light">${esc(d.result.title)}</h2>
+                        <p class="pv-text pv-text--light">${esc(d.result.text)}</p>
+                        <span class="pv-chip">${esc(d.result.btn)} →</span>
+                    </div>
+                `);
+            } else if (currentSection === 'reviews') {
+                html = block('Отзывы', `
+                    <h2 class="pv-title">${esc(d.reviewsPage.title)}</h2>
+                    ${(d.reviewsPage.items || []).slice(0, 3).map(it => `<div class="pv-review"><p class="pv-stars">${stars(it.rating)}</p><p class="pv-card__text">${esc(it.text)}</p><strong>${esc(it.name)}</strong><div class="pv-muted">${esc(it.role)}</div></div>`).join('')}
+                `);
+            } else if (currentSection === 'faq') {
+                html = block('FAQ', `
+                    <p class="pv-eyebrow">${esc(d.faq.eyebrow || '')}</p>
+                    <h2 class="pv-title">${esc(d.faq.title)}</h2>
+                    ${(d.faq.items || []).map(it => `<div class="pv-review"><strong>${esc(it.q)}</strong><p class="pv-card__text">${esc(it.a)}</p></div>`).join('')}
+                `);
+            } else if (currentSection === 'marquee') {
+                html = block('Бегущая строка', `
+                    <div class="pv-marquee">${(d.marquee?.items || []).map(t => `<span>${esc(t)}</span>`).join('')}</div>
+                `);
+            } else if (currentSection === 'contact') {
+                html = block('Контакты', `
+                    <p class="pv-eyebrow">${esc(d.contact.eyebrow)}</p>
+                    <h2 class="pv-title">${esc(d.contact.title)}</h2>
+                    <p class="pv-text">${esc(d.contact.text)}</p>
+                `);
+            } else if (currentSection === 'site') {
+                html = block('Сайт', `
+                    <h2 class="pv-title">${esc(d.site.title)}</h2>
+                    <div class="pv-review"><strong>Telegram</strong><div class="pv-muted">${esc(d.site.telegram)}</div></div>
+                    <div class="pv-review"><strong>WhatsApp</strong><div class="pv-muted">${esc(d.site.whatsapp)}</div></div>
+                    <div class="pv-review"><strong>E-mail</strong><div class="pv-muted">${esc(d.site.email)}</div></div>
+                `);
+            }
+        } else if (currentPage === 'about') {
+            html = block('О себе', `
+                <h2 class="pv-title">${esc(d.aboutPage.title)}</h2>
+                <p class="pv-text">${esc(d.aboutPage.text)}</p>
+                <h3 class="pv-h3">${esc(d.aboutPage.bioHeading)}</h3>
+                <p class="pv-text">${esc(d.aboutPage.bioText)}</p>
+                <h3 class="pv-h3">${esc(d.aboutPage.approachHeading)}</h3>
+                <p class="pv-text">${esc(d.aboutPage.approachText)}</p>
+                <ul class="pv-list">${(d.aboutPage.list || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+                <h3 class="pv-h3">${esc(d.aboutPage.valuesTitle || '')}</h3>
+                <div class="pv-grid">${(d.aboutPage.values || []).map(v => `<div class="pv-card"><h4 class="pv-card__title">${esc(v.title)}</h4><p class="pv-card__text">${esc(v.text)}</p></div>`).join('')}</div>
+            `);
+        } else if (currentPage === 'journal') {
+            html = block('Журнал', `
+                <h2 class="pv-title">${esc(d.journalPage.title)}</h2>
+                <p class="pv-text">${esc(d.journalPage.text || '')}</p>
+                ${(d.journalPage.items || []).map(it => `<div class="pv-review"><span class="pv-tag">${esc(it.date)}</span><h4 class="pv-card__title">${esc(it.title)}</h4><p class="pv-card__text">${esc(it.excerpt)}</p></div>`).join('')}
+            `);
+        } else if (currentPage === 'reviews') {
+            html = block('Отзывы', `
+                <h2 class="pv-title">${esc(d.reviewsPage.title)}</h2>
+                <p class="pv-text">${esc(d.reviewsPage.text || '')}</p>
+                ${(d.reviewsPage.items || []).map(it => `<div class="pv-review"><h4 class="pv-card__title">${esc(it.name)}</h4><p class="pv-stars">${stars(it.rating)}</p><div class="pv-muted">${esc(it.role)}</div><p class="pv-card__text">${esc(it.text)}</p></div>`).join('')}
+            `);
+        } else if (currentPage === 'documents') {
+            html = block('Документы', `
+                <h2 class="pv-title">${esc(d.documentsPage.title)}</h2>
+                <p class="pv-text">${esc(d.documentsPage.text || '')}</p>
+                ${(d.documentsPage.docs || []).map(it => `<div class="pv-docrow"><span>${esc(it.title)}</span><span class="pv-muted">Открыть</span></div>`).join('')}
+                <h3 class="pv-h3">${esc(d.documentsPage.requisitesTitle)}</h3>
+                <p class="pv-muted">${esc(d.documentsPage.requisitesSub)}</p>
+                ${(d.documentsPage.requisites || []).map(r => `<div class="pv-docrow"><strong>${esc(r.title)}</strong><span>${esc(r.text)}</span></div>`).join('')}
+            `);
+        }
+
+        previewContainer.innerHTML = `<div class="preview-page">${html}</div>`;
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        boot();
+    }
 })();

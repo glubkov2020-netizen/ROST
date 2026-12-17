@@ -17,7 +17,8 @@
         greeted: saved ? !!saved.greeted : false,
         lastTopic: saved ? saved.lastTopic || null : null,
         userName: saved ? saved.userName || null : null,
-        history: saved && Array.isArray(saved.history) ? saved.history : []
+        history: saved && Array.isArray(saved.history) ? saved.history : [],
+        lastSendTs: 0
     };
 
     const persist = () => {
@@ -30,7 +31,6 @@
             }));
         } catch (e) {}
     };
-
     const clearSaved = () => { try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {} };
 
     const ICON_EXPAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v6h6M20 10V4h-6M14 4l6 6M10 20l-6-6"/></svg>';
@@ -49,14 +49,14 @@
                     <p class="chat-panel__name">Помощник Абсолем ПроРост</p>
                     <p class="chat-panel__status"><span class="chat-panel__dot"></span>онлайн · отвечает сразу</p>
                 </div>
-                <button type="button" class="chat-panel__expand" id="chatExpand" aria-label="Развернуть">${ICON_EXPAND}</button>
-                <button type="button" class="chat-panel__reset" id="chatReset" aria-label="Начать заново">↺</button>
+                <button type="button" class="chat-panel__expand" id="chatExpand" aria-label="Развернуть" title="Развернуть">${ICON_EXPAND}</button>
+                <button type="button" class="chat-panel__reset" id="chatReset" aria-label="Начать заново" title="Начать заново">↺</button>
                 <button type="button" class="chat-panel__close" id="chatClose" aria-label="Закрыть">×</button>
             </div>
             <div class="chat-panel__body" id="chatBody"></div>
             <div class="chat-panel__suggest" id="chatSuggest"></div>
             <form class="chat-panel__form" id="chatForm">
-                <input type="text" id="chatInput" class="chat-panel__input" placeholder="Спросите что-нибудь…" autocomplete="off" maxlength="300">
+                <input type="text" id="chatInput" class="chat-panel__input" placeholder="Спросите что-нибудь…" autocomplete="off" aria-label="Сообщение" maxlength="300">
                 <button type="submit" class="chat-panel__send" aria-label="Отправить">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
                 </button>
@@ -65,11 +65,19 @@
     `;
 
     const data = () => window.ObrazStore.load();
-    const escapeHtml = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const escapeHtml = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     const norm = (s) => String(s || '')
         .toLowerCase()
         .replace(/ё/g, 'е')
+        .replace(/умеете/g, 'умеешь')
+        .replace(/можете/g, 'можешь')
+        .replace(/знаете/g, 'знаешь')
+        .replace(/хотите/g, 'хочешь')
+        .replace(/делаете/g, 'делаешь')
+        .replace(/расскажете/g, 'расскажешь')
+        .replace(/подскажете/g, 'подскажешь')
+        .replace(/поможете/g, 'поможешь')
         .replace(/[^\wа-я\s]/gi, ' ')
         .replace(/\s+/g, ' ')
         .trim();
@@ -86,7 +94,7 @@
         box.innerHTML = uniq.map(s => `<button type="button" class="chat-suggest" data-suggest="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join('');
     };
 
-    const addMsg = (text, who = 'bot', actions = null, persistIt = true) => {
+    const addMsg = (text, who = 'bot', actions = null) => {
         const body = document.getElementById('chatBody');
         if (!body) return;
         const el = document.createElement('div');
@@ -98,7 +106,7 @@
         body.appendChild(el);
         requestAnimationFrame(() => { el.classList.add('is-visible'); scrollToBottom(); });
         state.history.push({ who, text, actions: actions || null });
-        if (persistIt) persist();
+        persist();
     };
 
     const showTyping = () => {
@@ -150,6 +158,30 @@
             })
         },
         {
+            id: 'search', weight: 6,
+            match: (q) => /(поиск|найти|искать|search|где найти)/.test(q),
+            reply: () => ({
+                text: 'Откройте поиск по сайту: нажмите <strong>⌘K</strong> (или Ctrl+K) на клавиатуре, либо на мобилке — иконку «Поиск» в нижней панели.',
+                suggest: ['Направления', 'Журнал', 'Документы']
+            })
+        },
+        {
+            id: 'pdf', weight: 5,
+            match: (q) => /(pdf|просмотр документа|открыть документ|вьюер|iframe)/.test(q),
+            reply: () => ({
+                text: 'Документы открываются прямо на сайте — нажмите на карточку в разделе «Документы». Внутри есть кнопка «Открыть в новой вкладке» и «Скачать».',
+                actions: [{ label: 'Открыть документы', href: 'documents.html' }]
+            })
+        },
+        {
+            id: 'journalModal', weight: 5,
+            match: (q) => /(модалк|полный текст|читать полностью|открыть статью)/.test(q),
+            reply: () => ({
+                text: 'В журнале у каждой статьи есть кнопка «Читать полностью» — она открывает модальное окно с полным текстом. Закрыть можно клавишей Escape или кликом вне окна.',
+                actions: [{ label: 'Открыть журнал', href: 'journal.html' }]
+            })
+        },
+        {
             id: 'price', weight: 7,
             match: (q) => /(цена|цены|цену|стоимость|стоит|стоят|тариф|прайс|оплат|рубл|руб|деньг|дорого|бюджет|почем|скока|сколько стоит|price|cost)/.test(q),
             reply: () => ({
@@ -164,7 +196,7 @@
             reply: (d) => {
                 const faq = d.faq.items.find(f => norm(f.q).includes('сколько'));
                 return {
-                    text: faq ? escapeHtml(faq.a) : 'Обычно 2–3 встречи для диагностики и стратегии; для подростков с выбором вуза — 4–6 встреч с сопровождением; для взрослых по карьере — индивидуально.',
+                    text: faq ? faq.a : 'Обычно 2–3 встречи для диагностики и стратегии; для подростков с выбором вуза — 4–6 встреч с сопровождением; для взрослых по карьере — индивидуально.',
                     suggest: ['Как проходит?', 'Сколько стоит?', 'Как записаться?']
                 };
             }
@@ -185,14 +217,14 @@
             id: 'contacts', weight: 7,
             match: (q) => /(контакт|почт|email|телеграм|telegram|tg|ватсап|whatsapp|написать|позвон|связь|номер)/.test(q),
             reply: (d) => ({
-                text: `Связаться можно так: e-mail ${escapeHtml(d.site.email)}, Telegram и WhatsApp — ссылки в футере сайта. Или оставьте заявку в форме «Записаться».`,
+                text: `Связаться можно так: e-mail ${d.site.email}, Telegram и WhatsApp — ссылки в футере сайта. Или оставьте заявку в форме «Записаться».`,
                 actions: [{ label: 'Оставить заявку', href: 'index.html#contact' }],
                 suggest: ['Как записаться?', 'Сколько стоит?']
             })
         },
         {
             id: 'docs', weight: 8,
-            match: (q) => /(документ|политик|конфиденц|соглашен|согласие|реквизит|юрид|оферт)/.test(q),
+            match: (q) => /(документ|политик|конфиденц|соглашен|согласие|реквизит|юрид|оферт|лиценз)/.test(q),
             reply: () => ({
                 text: 'Все документы — на странице «Документы»: политика конфиденциальности, пользовательское соглашение, согласие на обработку данных и реквизиты. Открываются прямо на сайте.',
                 actions: [{ label: 'Открыть документы', href: 'documents.html' }],
@@ -205,7 +237,7 @@
             reply: () => ({
                 text: 'Отзывы клиентов — в разделе «Отзывы». Там же можно оставить свой: после модерации он появится на сайте.',
                 actions: [{ label: 'Открыть отзывы', href: 'reviews.html' }],
-                suggest: ['Как записаться?']
+                suggest: ['Отзывы', 'Как записаться?']
             })
         },
         {
@@ -214,18 +246,19 @@
             reply: () => ({
                 text: 'В разделе «Журнал» — заметки из практики: разборы кейсов, наблюдения о поступлении, карьере и работе с самооценкой. У каждой статьи есть полный текст по кнопке «Читать полностью».',
                 actions: [{ label: 'Открыть журнал', href: 'journal.html' }],
-                suggest: ['Для подростков', 'Смена профессии']
+                suggest: ['Журнал', 'Для подростков', 'Смена профессии']
             })
         },
         {
             id: 'teen', weight: 7,
-            match: (q) => /(подрост|9 класс|10 класс|11 класс|егэ|огэ|школьник|старшекласс|выбор вуза|куда поступать|поступлен|абитуриент)/.test(q),
+            match: (q) => /(подрост|9 класс|10 класс|11 класс|егэ|огэ|школьник|старшекласс|выбор вуза|куда поступать|поступлен|абитуриент|профил)/.test(q),
             reply: (d) => {
                 state.lastTopic = 'teen';
-                const s = d.directions.items.find(it => norm(it.title).includes('архитектура будущего'));
+                const s = d.directions.items.find(it => norm(it.title).includes('архитектура будущего'))
+                    || d.services.items.find(it => norm(it.tag).includes('подрост') || norm(it.title).includes('профориентац'));
                 return {
                     text: s
-                        ? `<strong>${escapeHtml(s.title)}.</strong><br>${escapeHtml(s.text || '')}${s.result ? '<br><em>' + escapeHtml(s.result) + '</em>' : ''}`
+                        ? `<strong>${escapeHtml(s.title)}.</strong><br>${escapeHtml(s.text || '')}`
                         : 'Для подростков — глубинная профориентация: определение профиля в школе, выбор профессии, вуза или СПО, организация профпроб.',
                     suggest: ['Как проходит?', 'Сколько встреч?', 'Сколько стоит?', 'Как записаться?']
                 };
@@ -233,10 +266,11 @@
         },
         {
             id: 'adult', weight: 7,
-            match: (q) => /(взросл|выгоран|смен карьер|карьер|перепрофил|сменить профессию|кризис|junior|middle|senior|карьерный рост)/.test(q),
+            match: (q) => /(взросл|выгоран|смен карьер|карьер|перепрофил|сменить профессию|кризис|устал|junior|middle|senior|карьерный рост)/.test(q),
             reply: (d) => {
                 state.lastTopic = 'adult';
-                const s = d.directions.items.find(it => norm(it.title).includes('карьерный компас'));
+                const s = d.directions.items.find(it => norm(it.title).includes('карьерный компас'))
+                    || d.services.items.find(it => norm(it.tag).includes('взросл'));
                 return {
                     text: s
                         ? `<strong>${escapeHtml(s.title)}.</strong><br>${escapeHtml(s.text || '')}${s.result ? '<br><em>' + escapeHtml(s.result) + '</em>' : ''}`
@@ -247,21 +281,22 @@
         },
         {
             id: 'kids', weight: 6,
-            match: (q) => /(дети|ребенок|ребён|младш|начальная школа|мотивац)/.test(q),
+            match: (q) => /(дети|ребенок|ребён|младш|1 7|1-7|начальная школа|мотивац)/.test(q),
             reply: (d) => {
                 state.lastTopic = 'kids';
                 const dir = d.directions.items.find(it => norm(it.title).includes('точка роста'));
+                const svc = d.services.items.find(it => norm(it.tag).includes('1'));
                 return {
                     text: dir
                         ? `<strong>${escapeHtml(dir.title)}.</strong><br>${escapeHtml(dir.text)}${dir.result ? '<br><em>' + escapeHtml(dir.result) + '</em>' : ''}`
-                        : 'Для детей 1–7 классов — повышение учебной мотивации; для 7–11 лет — «Точка роста»: фундамент здоровой самооценки.',
-                    suggest: ['Точка роста', 'Как проходит?']
+                        : (svc ? `<strong>${escapeHtml(svc.title)}.</strong><br>${escapeHtml(svc.text)}` : 'Для детей 1–7 классов — повышение учебной мотивации; для 7–11 лет — «Точка роста»: фундамент здоровой самооценки.'),
+                    suggest: ['1–7 классы', 'Точка роста', 'Как проходит?']
                 };
             }
         },
         {
             id: 'self', weight: 6,
-            match: (q) => /(точка роста|самооценк|сильные стороны|ценност|мастерская)/.test(q),
+            match: (q) => /(точка роста|самооценк|идентичн|уверенност|сильные стороны|ценност|мастерская)/.test(q),
             reply: (d) => {
                 const dir = d.directions.items.find(it => norm(it.title).includes('точка роста'));
                 return {
@@ -274,7 +309,7 @@
         },
         {
             id: 'directions', weight: 6,
-            match: (q) => /(направлен|формат|услуг|чем занима|что предлага|архитектура будущего|карьерный компас)/.test(q),
+            match: (q) => /(направлен|формат|услуг|чем занима|что предлага|что делаете|что у вас|архитектура будущего|карьерный компас)/.test(q),
             reply: (d) => {
                 const list = d.directions.items.map(it => `• ${escapeHtml(it.title)}`).join('<br>');
                 return {
@@ -285,7 +320,7 @@
         },
         {
             id: 'process', weight: 7,
-            match: (q) => /(как проходит|процесс|этап|шаг|как работа|что входит|диагностик|стратеги|сопровожден)/.test(q),
+            match: (q) => /(как проходит|процесс|этап|шаг|как работа|что будет|что входит|диагностик|стратеги|сопровожден)/.test(q),
             reply: (d) => {
                 const steps = d.process.steps.map(s => `<strong>${escapeHtml(s.num)}. ${escapeHtml(s.title)}</strong> — ${escapeHtml(s.text)}`).join('<br>');
                 return {
@@ -304,7 +339,7 @@
         },
         {
             id: 'about', weight: 6,
-            match: (q) => /(о себе|кто вы|опыт|образован|стаж|преподав|биограф|об эксперте)/.test(q),
+            match: (q) => /(о себе|кто вы|опыт|образован|стаж|преподав|фото|биограф|об эксперте)/.test(q),
             reply: (d) => ({
                 text: escapeHtml(d.about.paragraphs.join(' ')) + ' Подробнее — в разделе «О себе».',
                 actions: [{ label: 'Открыть «О себе»', href: 'about.html' }],
@@ -388,8 +423,10 @@
         if (!clean) return;
         if (clean.length < 2) { addMsg('Напишите чуть подробнее, пожалуйста.'); return; }
 
+        const now = Date.now();
         const lastUser = [...state.history].reverse().find(m => m.who === 'user');
-        if (lastUser && norm(lastUser.text) === norm(clean)) return;
+        if (lastUser && norm(lastUser.text) === norm(clean) && (now - state.lastSendTs) < 2000) return;
+        state.lastSendTs = now;
 
         addMsg(escapeHtml(clean), 'user');
         const typing = showTyping();
@@ -476,6 +513,7 @@
         if (!p || !btn) return;
         const expanded = p.classList.toggle('is-expanded');
         btn.setAttribute('aria-label', expanded ? 'Свернуть' : 'Развернуть');
+        btn.setAttribute('title', expanded ? 'Свернуть' : 'Развернуть');
         btn.innerHTML = expanded ? ICON_COLLAPSE : ICON_EXPAND;
         setTimeout(scrollToBottom, 320);
     };
@@ -489,7 +527,6 @@
         document.getElementById('chatLauncher').addEventListener('click', openChat);
         document.getElementById('chatClose').addEventListener('click', closeChat);
         document.getElementById('chatReset').addEventListener('click', resetChat);
-
         const expandBtn = document.getElementById('chatExpand');
         if (expandBtn) expandBtn.addEventListener('click', toggleExpand);
 
@@ -525,4 +562,5 @@
     };
 
     document.addEventListener('DOMContentLoaded', mount);
+    window.ObrazChat = { open: openChat, close: closeChat };
 })();

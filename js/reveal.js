@@ -1,22 +1,44 @@
 (function () {
-    let io = null;
-    const setup = () => {
+    const selector = '.reveal';
+    const elements = () => Array.from(document.querySelectorAll(selector));
+
+    const show = (el) => {
+        if (!el) return;
+        el.classList.add('is-visible');
+    };
+
+    const init = () => {
+        const els = elements();
+        if (!els.length) return;
+
+        // Если IntersectionObserver не поддерживается — показываем всё
         if (!('IntersectionObserver' in window)) {
-            document.querySelectorAll('.reveal').forEach(el => el.classList.add('is-visible'));
+            els.forEach(show);
             return;
         }
-        if (io) io.disconnect();
-        io = new IntersectionObserver((entries) => {
+
+        const io = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
                 if (entry.isIntersecting) {
-                    entry.target.classList.add('is-visible');
+                    show(entry.target);
                     io.unobserve(entry.target);
                 }
             });
-        }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
-        document.querySelectorAll('.reveal:not(.is-visible)').forEach(el => io.observe(el));
+        }, { threshold: 0.05, rootMargin: '0px 0px -40px 0px' });
+
+        els.forEach(el => {
+            if (!el.classList.contains('is-visible')) io.observe(el);
+        });
+
+        // Fallback: через 1.2 сек показываем ВСЁ (на случай, если IO не сработал)
+        setTimeout(() => els.forEach(show), 1200);
     };
-    window.ObrazReveal = { rebind: setup };
-    document.addEventListener('DOMContentLoaded', setup);
-    window.addEventListener('obraz:data-changed', setup);
+
+    document.addEventListener('DOMContentLoaded', init);
+    window.addEventListener('obraz:data-changed', () => setTimeout(init, 100));
+
+    // На мобилке/при reduced-motion просто всё показываем
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.addEventListener('DOMContentLoaded', () => elements().forEach(show));
+    }
 })();
